@@ -1,0 +1,18 @@
+services:
+  app:
+    image: python:3.11-alpine
+    command: ["python3", "-c", "import time; time.sleep(3600)"]
+    environment:
+      DB_HOST: ${FIXTURE_HOST:-db}
+      DB_PORT: ${FIXTURE_PORT:-5432}
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${FIXTURE_PASSWORD:?set a disposable fixture password}
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
