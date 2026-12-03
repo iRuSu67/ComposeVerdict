@@ -1,23 +1,39 @@
 # ComposeVerdict
 
-Check why an app cannot reach its database. Local mode runs on Windows and Linux with Python 3.11+ and the standard library. From this checkout:
+When an app can't reach its database, ComposeVerdict checks the configured host and port and suggests what to try next. It distinguishes DNS failure, connection refusal, timeout and an accepted TCP connection. Local checks run on Windows and Linux without Docker or third-party dependencies.
+
+![Terminal demo showing a refused connection on port 64530 and TCP success on alternate port 64531, followed by advice to verify the database before changing settings.](docs/wrong-port-demo.gif)
+
+<details>
+<summary>Read the demo transcript</summary>
+
+```text
+composeverdict check --host 127.0.0.1 --port 64530 --alternate-port 64531
+127.0.0.1:64530 - connection refused. Check that the database is running and listening on this address and port.
+127.0.0.1:64531 - TCP accepted. Service identity and authentication are unchecked. Try your database client.
+Verify that the alternate port is your database before changing the app configuration.
+```
+
+</details>
+
+## Quick start without Docker
+
+From the checkout, run a check with Python 3.11 or later:
 
 ```sh
 python -m composeverdict check --host 127.0.0.1 --port 5432
 ```
 
-To install the command in your active Python environment, run `python -m pip install .`. Both entry points support `--help` and `--version`. Building from source needs setuptools. An already-built wheel installs offline with `python -m pip install --no-index path/to/composeverdict-0.1.0-py3-none-any.whl`.
+To install the CLI in your active Python environment and reproduce the demo:
 
-## Try a wrong port without Docker
-
-After installation, run `python tests/wrong_port_demo.py` from the checkout. It reserves one loopback port without listening and starts a temporary TCP listener on another. This Windows run used ports 64313 and 64314. The OS chooses fresh ports each time.
-
-```text
-composeverdict check --host 127.0.0.1 --port 64313 --alternate-port 64314
-127.0.0.1:64313 - connection refused. Check that the database is running and listening on this address and port.
-127.0.0.1:64314 - TCP accepted. Service identity and authentication are unchecked. Try your database client.
-Verify that the alternate port is your database before changing the app configuration.
+```sh
+python -m pip install .
+python tests/wrong_port_demo.py
 ```
+
+The script reserves one loopback port without listening and starts a TCP listener on a second port. It runs the installed `composeverdict` command against both and closes the sockets on exit. The OS chooses the ports for each run.
+
+Both entry points support `--help` and `--version`. Building from source needs setuptools. An already-built wheel installs offline with `python -m pip install --no-index path/to/composeverdict-0.1.0-py3-none-any.whl`.
 
 Local checks use the system resolver and a three-second timeout per TCP connection attempt. Only the supplied host, primary port and optional alternate are checked. Run the command from the app's network environment for a representative result.
 
