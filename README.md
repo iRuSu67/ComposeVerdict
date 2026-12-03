@@ -1,45 +1,53 @@
 # ComposeVerdict
 
-## Quick start without Docker
-
-From this checkout, use Python 3.11 or later on Windows or Linux. The CLI uses only the standard library.
+Check why an app cannot reach its database. Local mode runs on Windows and Linux with Python 3.11+ and the standard library. From this checkout:
 
 ```sh
 python -m composeverdict check --host 127.0.0.1 --port 5432
 ```
 
-Sample output for a refused connection:
+To install the command in your active Python environment, run `python -m pip install .`. Both entry points support `--help` and `--version`. Building from source needs setuptools. An already-built wheel installs offline with `python -m pip install --no-index path/to/composeverdict-0.1.0-py3-none-any.whl`.
+
+## Try a wrong port without Docker
+
+After installation, run `python tests/wrong_port_demo.py` from the checkout. It reserves one loopback port without listening and starts a temporary TCP listener on another. This Windows run used ports 64313 and 64314. The OS chooses fresh ports each time.
 
 ```text
-127.0.0.1:5432 - connection refused. Check that the database is running and listening on this address and port.
+composeverdict check --host 127.0.0.1 --port 64313 --alternate-port 64314
+127.0.0.1:64313 - connection refused. Check that the database is running and listening on this address and port.
+127.0.0.1:64314 - TCP accepted. Service identity and authentication are unchecked. Try your database client.
+Verify that the alternate port is your database before changing the app configuration.
 ```
 
-To compare one known alternate, append `--alternate-port 15432`. The check connects from the machine running the CLI to the supplied host and ports. DNS uses the system resolver. Each TCP connection attempt has a three-second timeout. An accepted connection leaves database identity, TLS and authentication unchecked.
+Local checks use the system resolver and a three-second timeout per TCP connection attempt. Only the supplied host, primary port and optional alternate are checked. Run the command from the app's network environment for a representative result.
 
-## Optional Docker Compose mode
+## Optional Docker Compose check
 
-Use a local Docker daemon, Compose v2, a running app with `python3` on its PATH, and a single database service container. Supply the service name and the database's **internal** port. The prototype fixture uses a Python app and PostgreSQL.
+From the local Compose project directory, with the CLI installed:
 
 ```sh
-python -m composeverdict compose --app app --db db --db-port 5432
+composeverdict compose --app app --db db --db-port 5432
 ```
 
-Compose selects the project as it would for `docker compose ps` in your shell. To use another project's file from this checkout, set `COMPOSE_FILE` to its absolute path and use the same project name you used to start it.
+Use a local Docker daemon, Compose v2, one database container and a running app with Python 3.11+ available as `python3`. Supply the database's internal port even if the host publishes a different one. Compose uses your current project selection, including `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME` if set.
 
-The CLI reads database container state separately. It runs a Python probe inside the app with the container's effective `DB_HOST` and `DB_PORT`. It compares TCP results for that endpoint and the expected one, reporting a setting change only when the configured endpoint fails and the expected endpoint accepts. Custom hostnames from the app environment are hidden. The probe needs both variables and cannot see settings computed inside the application's own process. It sends no credentials, performs no authentication, and leaves configuration files untouched.
+The CLI reports database container state first. If it is running, the CLI executes a TCP probe **inside the app** using the container's effective `DB_HOST` and `DB_PORT`. For example, if `localhost:5432` refuses and `db:5432` accepts, it suggests confirming the service before setting `DB_HOST=db`. A configured host outside the named database service and app loopback is left unprobed. Settings computed privately by the app are outside the probe's view. The CLI leaves configuration untouched and sends no database credentials.
 
-Exit codes are `0` for TCP success on the primary endpoint (in Compose, a matching endpoint and running database), `1` for a connectivity or configuration finding, and `2` for invalid arguments or an unavailable diagnostic.
+Exit codes apply to both entry points:
 
-## Verification
+| Code | Meaning |
+| --- | --- |
+| 0 | Primary endpoint accepted TCP. In Compose, the database is also running and the configured endpoint matches. |
+| 1 | Connectivity, service state or configuration finding, even when an alternate accepts. |
+| 2 | Invalid arguments or diagnostic unavailable, such as a missing in-container interpreter. |
+
+## Tests
 
 ```sh
 python -m unittest discover -s tests -v
+python tests/install_smoke.py
 ```
 
-The local suite uses loopback sockets and mocks. To run the four real scenarios on a Docker-enabled Linux host with Bash, run:
+The first command works offline. The second builds a wheel (build tools may be downloaded), installs it offline in a disposable environment, and runs both entry points outside the source tree.
 
-```sh
-bash tests/compose-scenarios.sh
-```
-
-The script needs port 15432 free and the two fixture images available locally or pullable. It checks loopback misuse, a host-published port used inside the app, a stopped database, and a successful TCP connection. It prints each diagnosis and removes its disposable project and volumes on exit. GitHub Actions runs both commands on pushes and pull requests.
+On Docker-enabled Linux, run `bash tests/compose-scenarios.sh` with port 15432 free. It uses disposable Python and PostgreSQL containers, asserts four diagnoses, and cleans up on exit. GitHub Actions runs the Docker-free checks on Windows and Linux and the real Compose scenarios on Ubuntu.

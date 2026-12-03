@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "composeverdict"
+dynamic = ["version"]
+description = "Diagnose TCP connectivity to a database endpoint locally or from a Compose app."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = []
+
+[project.scripts]
+composeverdict = "composeverdict.__main__:main"
+
+[tool.setuptools]
+packages = ["composeverdict"]
+
+[tool.setuptools.dynamic]
+version = {attr = "composeverdict.__version__"}

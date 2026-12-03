@@ -15,7 +15,14 @@ def valid_host(value):
             return "%" not in value or bool(re.fullmatch(r"[\w.-]+", value.split("%", 1)[1]))
         except ValueError:
             return False
-    return len(value) <= 254 and bool(re.fullmatch(r"[\w.-]+", value))
+    try:
+        hostname = value.removesuffix(".").encode("idna").decode("ascii")
+    except UnicodeError:
+        return False
+    return len(hostname) <= 253 and all(
+        re.fullmatch(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?", label)
+        for label in hostname.split(".")
+    ) and bool(re.fullmatch(r"[\w.-]+", value))
 
 
 def valid_port(value):
@@ -43,10 +50,13 @@ def observe(db, db_port):
     if not valid_host(host) or not valid_port(port):
         return [None, None, None, expected]
     number = int(port)
-    host_kind = "expected" if host == db else "different"
-    if host != db and host.lower() in {"localhost", "127.0.0.1", "::1"}:
+    if host.lower() == db.lower():
+        host_kind = "expected"
+    elif host.lower() in {"localhost", "127.0.0.1", "::1"}:
         host_kind = "loopback"
-    configured = expected if (host, number) == (db, db_port) else probe(host, number)
+    else:
+        return ["different", number, None, expected]
+    configured = expected if host_kind == "expected" and number == db_port else probe(host, number)
     return [host_kind, number, configured, expected]
 
 

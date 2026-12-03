@@ -41,3 +41,18 @@ class LocalTests(unittest.TestCase):
 
     def test_invalid_port(self):
         self.assertEqual(self.cli("--port", "65536").returncode, 2)
+
+    def test_flag_value_is_not_echoed(self):
+        result = self.cli("--port", "5432", "--help=example-sensitive-value")
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("example-sensitive-value", result.stderr)
+
+    def test_same_alternate_is_usage_error(self):
+        self.assertEqual(self.cli("--port", "42", "--alternate-port", "42").returncode, 2)
+
+    def test_invalid_hosts_are_rejected_without_echo(self):
+        for value in ("bad..host", "postgres://user:secret@example.com"):
+            with self.subTest(value=value):
+                result = self.cli("--host", value, "--port", "5432")
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn(value, result.stderr)

@@ -1,6 +1,7 @@
 import argparse
 import re
 
+from . import __version__
 from .advice import ADVICE
 from .compose import diagnose
 from .probe import probe, valid_host, valid_port
@@ -37,20 +38,37 @@ def service(value):
     return value
 
 
+class Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
+    def error(self, message):
+        # argparse can include raw positional arguments or a mistyped command.
+        if message.startswith("unrecognized arguments:") or "invalid choice:" in message:
+            message = "unrecognized command or argument (see --help)"
+        elif "ignored explicit argument" in message:
+            message = "this option does not accept a value (see --help)"
+        super().error(message)
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="composeverdict")
+    parser = Parser(prog="composeverdict", description="Diagnose TCP reachability to a database endpoint.",
+                    epilog="Exit codes: 0 reachable, 1 finding, 2 invalid input or diagnostic unavailable.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(required=True)
     local = commands.add_parser("check", help="test TCP from this machine")
-    local.add_argument("--host", type=host, required=True)
-    local.add_argument("--port", type=port, required=True)
-    local.add_argument("--alternate-port", type=port)
+    local.add_argument("--host", type=host, required=True, help="database hostname or IP address")
+    local.add_argument("--port", type=port, required=True, help="primary TCP port (1-65535)")
+    local.add_argument("--alternate-port", type=port, help="compare one known port on the same host")
     local.set_defaults(run=check)
     compose = commands.add_parser("compose", help="test TCP from a running Compose app")
-    compose.add_argument("--app", type=service, required=True)
-    compose.add_argument("--db", type=service, required=True)
-    compose.add_argument("--db-port", type=port, required=True)
+    compose.add_argument("--app", type=service, required=True, help="running app service with python3")
+    compose.add_argument("--db", type=service, required=True, help="expected database service")
+    compose.add_argument("--db-port", type=port, required=True, help="internal TCP port of the database")
     compose.set_defaults(run=diagnose)
     args = parser.parse_args()
+    if args.run == check and args.alternate_port == args.port:
+        local.error("choose an alternate port different from the primary port")
     return args.run(args)
 
 
